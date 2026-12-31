@@ -2,8 +2,10 @@ class DbConstants {
   DbConstants._();
 
   static const String databaseName = 'priorix.db';
-  static const int databaseVersion = 1;
+  static const int databaseVersion = 2;
 
+  static const String tableUsers = 'users';
+  static const String tableAuthSessions = 'auth_sessions';
   static const String tableCategories = 'categories';
   static const String tableTasks = 'tasks';
   static const String tableTaskCompletionLogs = 'task_completion_logs';
@@ -13,6 +15,16 @@ class DbConstants {
   static const String tableAppSettings = 'app_settings';
 
   static const String colId = 'id';
+  static const String colUserId = 'user_id';
+  static const String colUsername = 'username';
+  static const String colEmail = 'email';
+  static const String colPasswordHash = 'password_hash';
+  static const String colPasswordSalt = 'password_salt';
+  static const String colRecoveryCodeHash = 'recovery_code_hash';
+  static const String colRecoveryCodeSalt = 'recovery_code_salt';
+  static const String colTokenHash = 'token_hash';
+  static const String colLastActiveAt = 'last_active_at';
+
   static const String colName = 'name';
   static const String colColorHex = 'color_hex';
   static const String colIconCode = 'icon_code';

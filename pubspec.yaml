@@ -21,6 +21,8 @@ dependencies:
   table_calendar: ^3.1.2
   fl_chart: ^0.69.2
   image_picker: ^1.1.2
+  cryptography: ^2.7.0
+  flutter_secure_storage: ^9.2.4
 
 dev_dependencies:
   flutter_test:

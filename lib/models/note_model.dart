@@ -2,6 +2,7 @@ import '../core/constants/db_constants.dart';
 
 class NoteModel {
   final int? id;
+  final int? userId;
   final String title;
   final String content;
   final int? categoryId;
@@ -12,6 +13,7 @@ class NoteModel {
 
   const NoteModel({
     this.id,
+    this.userId,
     required this.title,
     required this.content,
     this.categoryId,
@@ -24,6 +26,7 @@ class NoteModel {
   factory NoteModel.fromMap(Map<String, dynamic> map) {
     return NoteModel(
       id: map[DbConstants.colId] as int?,
+      userId: map[DbConstants.colUserId] as int?,
       title: map[DbConstants.colTitle] as String,
       content: map[DbConstants.colContent] as String,
       categoryId: map[DbConstants.colCategoryId] as int?,
@@ -37,6 +40,7 @@ class NoteModel {
   Map<String, dynamic> toMap() {
     return {
       if (id != null) DbConstants.colId: id,
+      DbConstants.colUserId: userId,
       DbConstants.colTitle: title,
       DbConstants.colContent: content,
       DbConstants.colCategoryId: categoryId,
@@ -49,6 +53,7 @@ class NoteModel {
 
   NoteModel copyWith({
     int? id,
+    int? userId,
     String? title,
     String? content,
     int? categoryId,
@@ -61,6 +66,7 @@ class NoteModel {
   }) {
     return NoteModel(
       id: id ?? this.id,
+      userId: userId ?? this.userId,
       title: title ?? this.title,
       content: content ?? this.content,
       categoryId: clearCategoryId ? null : (categoryId ?? this.categoryId),

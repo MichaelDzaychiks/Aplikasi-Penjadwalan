@@ -1,14 +1,16 @@
 import '../core/constants/db_constants.dart';
 
 class UserProfileModel {
-  final int id;
+  final int? id;
+  final int? userId;
   final String name;
   final String tagline;
   final String? avatarPath;
   final DateTime updatedAt;
 
   const UserProfileModel({
-    this.id = 1,
+    this.id,
+    this.userId,
     required this.name,
     required this.tagline,
     this.avatarPath,
@@ -17,7 +19,8 @@ class UserProfileModel {
 
   factory UserProfileModel.fromMap(Map<String, dynamic> map) {
     return UserProfileModel(
-      id: map[DbConstants.colId] as int? ?? 1,
+      id: map[DbConstants.colId] as int?,
+      userId: map[DbConstants.colUserId] as int?,
       name: map[DbConstants.colName] as String? ?? 'Pengguna',
       tagline: map[DbConstants.colTagline] as String? ??
           'Fokus dan produktif setiap hari',
@@ -31,7 +34,8 @@ class UserProfileModel {
 
   Map<String, dynamic> toMap() {
     return {
-      DbConstants.colId: id,
+      if (id != null) DbConstants.colId: id,
+      DbConstants.colUserId: userId,
       DbConstants.colName: name,
       DbConstants.colTagline: tagline,
       DbConstants.colAvatarPath: avatarPath,
@@ -40,6 +44,8 @@ class UserProfileModel {
   }
 
   UserProfileModel copyWith({
+    int? id,
+    int? userId,
     String? name,
     String? tagline,
     String? avatarPath,
@@ -47,7 +53,8 @@ class UserProfileModel {
     DateTime? updatedAt,
   }) {
     return UserProfileModel(
-      id: id,
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
       name: name ?? this.name,
       tagline: tagline ?? this.tagline,
       avatarPath: clearAvatarPath ? null : (avatarPath ?? this.avatarPath),

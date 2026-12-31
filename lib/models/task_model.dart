@@ -4,6 +4,7 @@ import '../core/utils/priority_calculator.dart';
 
 class TaskModel {
   final int? id;
+  final int? userId;
   final String title;
   final String? description;
   final DateTime taskDate;
@@ -25,6 +26,7 @@ class TaskModel {
 
   const TaskModel({
     this.id,
+    this.userId,
     required this.title,
     this.description,
     required this.taskDate,
@@ -86,6 +88,7 @@ class TaskModel {
 
     return TaskModel(
       id: map[DbConstants.colId] as int?,
+      userId: map[DbConstants.colUserId] as int?,
       title: map[DbConstants.colTitle] as String,
       description: map[DbConstants.colDescription] as String?,
       taskDate: DateTime.parse(map[DbConstants.colTaskDate] as String),
@@ -118,6 +121,7 @@ class TaskModel {
   Map<String, dynamic> toMap() {
     return {
       if (id != null) DbConstants.colId: id,
+      DbConstants.colUserId: userId,
       DbConstants.colTitle: title,
       DbConstants.colDescription: description,
       DbConstants.colTaskDate: taskDate.toIso8601String(),
@@ -142,6 +146,7 @@ class TaskModel {
 
   TaskModel copyWith({
     int? id,
+    int? userId,
     String? title,
     String? description,
     bool clearDescription = false,
@@ -170,6 +175,7 @@ class TaskModel {
   }) {
     return TaskModel(
       id: id ?? this.id,
+      userId: userId ?? this.userId,
       title: title ?? this.title,
       description: clearDescription ? null : (description ?? this.description),
       taskDate: taskDate ?? this.taskDate,

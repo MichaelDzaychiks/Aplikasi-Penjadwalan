@@ -2,7 +2,8 @@ import '../core/constants/app_constants.dart';
 import '../core/constants/db_constants.dart';
 
 class AppSettingsModel {
-  final int id;
+  final int? id;
+  final int? userId;
   final String themeMode;
   final String accentColorHex;
   final int focusMinutes;
@@ -13,7 +14,8 @@ class AppSettingsModel {
   final int defaultReminderOffset;
 
   const AppSettingsModel({
-    this.id = 1,
+    this.id,
+    this.userId,
     this.themeMode = AppConstants.themeSystem,
     this.accentColorHex = '#4F46E5',
     this.focusMinutes = AppConstants.defaultFocusMinutes,
@@ -26,7 +28,8 @@ class AppSettingsModel {
 
   factory AppSettingsModel.fromMap(Map<String, dynamic> map) {
     return AppSettingsModel(
-      id: map[DbConstants.colId] as int? ?? 1,
+      id: map[DbConstants.colId] as int?,
+      userId: map[DbConstants.colUserId] as int?,
       themeMode: (map[DbConstants.colThemeMode] as String?) ??
           AppConstants.themeSystem,
       accentColorHex:
@@ -50,7 +53,8 @@ class AppSettingsModel {
 
   Map<String, dynamic> toMap() {
     return {
-      DbConstants.colId: id,
+      if (id != null) DbConstants.colId: id,
+      DbConstants.colUserId: userId,
       DbConstants.colThemeMode: themeMode,
       DbConstants.colAccentColorHex: accentColorHex,
       DbConstants.colFocusMinutes: focusMinutes,
@@ -63,6 +67,8 @@ class AppSettingsModel {
   }
 
   AppSettingsModel copyWith({
+    int? id,
+    int? userId,
     String? themeMode,
     String? accentColorHex,
     int? focusMinutes,
@@ -73,7 +79,8 @@ class AppSettingsModel {
     int? defaultReminderOffset,
   }) {
     return AppSettingsModel(
-      id: id,
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
       themeMode: themeMode ?? this.themeMode,
       accentColorHex: accentColorHex ?? this.accentColorHex,
       focusMinutes: focusMinutes ?? this.focusMinutes,
