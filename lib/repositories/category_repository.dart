@@ -3,45 +3,77 @@ import '../database/database_helper.dart';
 import '../models/category_model.dart';
 
 class CategoryRepository {
-  final DatabaseHelper _dbHelper = DatabaseHelper.instance;
-
-  Future<List<CategoryModel>> getAll({String? type}) async {
-    final db = await _dbHelper.database;
-    final maps = type == null
-        ? await db.query(
-            DbConstants.tableCategories,
-            orderBy: '${DbConstants.colIsDefault} DESC, ${DbConstants.colName} ASC',
-          )
-        : await db.query(
-            DbConstants.tableCategories,
-            where: '${DbConstants.colType} = ? OR ${DbConstants.colType} = ?',
-            whereArgs: [type, 'both'],
-            orderBy: '${DbConstants.colIsDefault} DESC, ${DbConstants.colName} ASC',
-          );
-    return maps.map(CategoryModel.fromMap).toList();
+  Future<List<CategoryModel>> getAllCategories(int userId) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      DbConstants.tableCategories,
+      where: '${DbConstants.colUserId} = ?',
+      whereArgs: [userId],
+      orderBy: '${DbConstants.colIsDefault} DESC, ${DbConstants.colName} ASC',
+    );
+    return rows.map(CategoryModel.fromMap).toList();
   }
 
-  Future<int> insert(CategoryModel category) async {
-    final db = await _dbHelper.database;
-    return db.insert(DbConstants.tableCategories, category.toMap());
+  Future<List<CategoryModel>> getTaskCategories(int userId) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      DbConstants.tableCategories,
+      where:
+          "${DbConstants.colUserId} = ? AND (${DbConstants.colType} = 'task' OR ${DbConstants.colType} = 'both')",
+      whereArgs: [userId],
+      orderBy: '${DbConstants.colIsDefault} DESC, ${DbConstants.colName} ASC',
+    );
+    return rows.map(CategoryModel.fromMap).toList();
   }
 
-  Future<int> update(CategoryModel category) async {
-    final db = await _dbHelper.database;
+  Future<List<CategoryModel>> getNoteCategories(int userId) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      DbConstants.tableCategories,
+      where:
+          "${DbConstants.colUserId} = ? AND (${DbConstants.colType} = 'note' OR ${DbConstants.colType} = 'both')",
+      whereArgs: [userId],
+      orderBy: '${DbConstants.colIsDefault} DESC, ${DbConstants.colName} ASC',
+    );
+    return rows.map(CategoryModel.fromMap).toList();
+  }
+
+  Future<CategoryModel?> getCategoryById(int userId, int id) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      DbConstants.tableCategories,
+      where: '${DbConstants.colUserId} = ? AND ${DbConstants.colId} = ?',
+      whereArgs: [userId, id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return CategoryModel.fromMap(rows.first);
+  }
+
+  Future<int> insertCategory(int userId, CategoryModel category) async {
+    final db = await DatabaseHelper.instance.database;
+    final scopedData = category.copyWith(userId: userId).toMap()
+      ..remove(DbConstants.colId);
+    return db.insert(DbConstants.tableCategories, scopedData);
+  }
+
+  Future<int> updateCategory(int userId, CategoryModel category) async {
+    if (category.id == null) return 0;
+    final db = await DatabaseHelper.instance.database;
     return db.update(
       DbConstants.tableCategories,
-      category.toMap(),
-      where: '${DbConstants.colId} = ?',
-      whereArgs: [category.id],
+      category.copyWith(userId: userId).toMap(),
+      where: '${DbConstants.colId} = ? AND ${DbConstants.colUserId} = ?',
+      whereArgs: [category.id!, userId],
     );
   }
 
-  Future<int> delete(int id) async {
-    final db = await _dbHelper.database;
+  Future<int> deleteCategory(int userId, int id) async {
+    final db = await DatabaseHelper.instance.database;
     return db.delete(
       DbConstants.tableCategories,
-      where: '${DbConstants.colId} = ? AND ${DbConstants.colIsDefault} = 0',
-      whereArgs: [id],
+      where: '${DbConstants.colId} = ? AND ${DbConstants.colUserId} = ?',
+      whereArgs: [id, userId],
     );
   }
 }

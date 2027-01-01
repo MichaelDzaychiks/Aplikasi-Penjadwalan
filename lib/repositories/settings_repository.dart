@@ -4,61 +4,125 @@ import '../models/app_settings_model.dart';
 import '../models/user_profile_model.dart';
 
 class SettingsRepository {
-  final DatabaseHelper _dbHelper = DatabaseHelper.instance;
-
-  Future<UserProfileModel> getUserProfile() async {
-    final db = await _dbHelper.database;
-    final maps = await db.query(
+  Future<UserProfileModel> getProfile(
+    int userId, {
+    String fallbackName = 'Pengguna',
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
       DbConstants.tableUserProfile,
-      where: '${DbConstants.colId} = ?',
-      whereArgs: [1],
+      where: '${DbConstants.colUserId} = ?',
+      whereArgs: [userId],
       limit: 1,
     );
-    if (maps.isEmpty) {
-      final fallback = UserProfileModel(
-        name: 'Pengguna',
-        tagline: 'Fokus dan produktif setiap hari',
-        updatedAt: DateTime.now(),
+
+    if (rows.isEmpty) {
+      await DatabaseHelper.instance.seedDefaultProfileAndSettingsForUser(
+        db,
+        userId: userId,
+        displayName: fallbackName,
       );
-      await db.insert(DbConstants.tableUserProfile, fallback.toMap());
-      return fallback;
+      final seeded = await db.query(
+        DbConstants.tableUserProfile,
+        where: '${DbConstants.colUserId} = ?',
+        whereArgs: [userId],
+        limit: 1,
+      );
+      return UserProfileModel.fromMap(seeded.first);
     }
-    return UserProfileModel.fromMap(maps.first);
+
+    return UserProfileModel.fromMap(rows.first);
   }
 
-  Future<void> updateUserProfile(UserProfileModel profile) async {
-    final db = await _dbHelper.database;
-    await db.update(
+  Future<int> saveProfile(int userId, UserProfileModel profile) async {
+    final db = await DatabaseHelper.instance.database;
+    final existing = await db.query(
       DbConstants.tableUserProfile,
-      profile.toMap(),
-      where: '${DbConstants.colId} = ?',
-      whereArgs: [1],
-    );
-  }
-
-  Future<AppSettingsModel> getAppSettings() async {
-    final db = await _dbHelper.database;
-    final maps = await db.query(
-      DbConstants.tableAppSettings,
-      where: '${DbConstants.colId} = ?',
-      whereArgs: [1],
+      columns: [DbConstants.colId],
+      where: '${DbConstants.colUserId} = ?',
+      whereArgs: [userId],
       limit: 1,
     );
-    if (maps.isEmpty) {
-      const fallback = AppSettingsModel();
-      await db.insert(DbConstants.tableAppSettings, fallback.toMap());
-      return fallback;
+
+    final data = {
+      DbConstants.colUserId: userId,
+      DbConstants.colName: profile.name,
+      DbConstants.colTagline: profile.tagline,
+      DbConstants.colAvatarPath: profile.avatarPath,
+      DbConstants.colUpdatedAt: profile.updatedAt.toIso8601String(),
+    };
+
+    if (existing.isEmpty) {
+      return db.insert(DbConstants.tableUserProfile, data);
     }
-    return AppSettingsModel.fromMap(maps.first);
+
+    return db.update(
+      DbConstants.tableUserProfile,
+      data,
+      where: '${DbConstants.colUserId} = ?',
+      whereArgs: [userId],
+    );
   }
 
-  Future<void> updateAppSettings(AppSettingsModel settings) async {
-    final db = await _dbHelper.database;
-    await db.update(
+  Future<AppSettingsModel> getSettings(int userId) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
       DbConstants.tableAppSettings,
-      settings.toMap(),
-      where: '${DbConstants.colId} = ?',
-      whereArgs: [1],
+      where: '${DbConstants.colUserId} = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+
+    if (rows.isEmpty) {
+      await DatabaseHelper.instance.seedDefaultProfileAndSettingsForUser(
+        db,
+        userId: userId,
+        displayName: 'Pengguna',
+      );
+      final seeded = await db.query(
+        DbConstants.tableAppSettings,
+        where: '${DbConstants.colUserId} = ?',
+        whereArgs: [userId],
+        limit: 1,
+      );
+      return AppSettingsModel.fromMap(seeded.first);
+    }
+
+    return AppSettingsModel.fromMap(rows.first);
+  }
+
+  Future<int> saveSettings(int userId, AppSettingsModel settings) async {
+    final db = await DatabaseHelper.instance.database;
+    final existing = await db.query(
+      DbConstants.tableAppSettings,
+      columns: [DbConstants.colId],
+      where: '${DbConstants.colUserId} = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+
+    final data = {
+      DbConstants.colUserId: userId,
+      DbConstants.colThemeMode: settings.themeMode,
+      DbConstants.colAccentColorHex: settings.accentColorHex,
+      DbConstants.colFocusMinutes: settings.focusMinutes,
+      DbConstants.colShortBreakMinutes: settings.shortBreakMinutes,
+      DbConstants.colLongBreakMinutes: settings.longBreakMinutes,
+      DbConstants.colSessionsBeforeLongBreak: settings.sessionsBeforeLongBreak,
+      DbConstants.colNotificationsEnabled:
+          settings.notificationsEnabled ? 1 : 0,
+      DbConstants.colDefaultReminderOffset: settings.defaultReminderOffset,
+    };
+
+    if (existing.isEmpty) {
+      return db.insert(DbConstants.tableAppSettings, data);
+    }
+
+    return db.update(
+      DbConstants.tableAppSettings,
+      data,
+      where: '${DbConstants.colUserId} = ?',
+      whereArgs: [userId],
     );
   }
 }
