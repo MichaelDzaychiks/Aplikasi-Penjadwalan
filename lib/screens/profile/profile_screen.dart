@@ -4,9 +4,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_constants.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/pomodoro_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/statistics_provider.dart';
+import '../../providers/task_provider.dart';
+import '../auth/login_screen.dart';
 import '../statistics/statistics_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -15,10 +18,12 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final authProvider = context.watch<AuthProvider>();
     final settingsProvider = context.watch<SettingsProvider>();
     final statsProvider = context.watch<StatisticsProvider>();
     final profile = settingsProvider.profile;
     final settings = settingsProvider.settings;
+    final currentUser = authProvider.currentUser;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profil & Pengaturan')),
@@ -36,8 +41,8 @@ class ProfileScreen extends StatelessWidget {
                       children: [
                         CircleAvatar(
                           radius: 34,
-                          backgroundColor: theme.colorScheme.primary
-                              .withValues(alpha: 0.16),
+                          backgroundColor:
+                              theme.colorScheme.primary.withValues(alpha: 0.16),
                           backgroundImage: profile.avatarPath != null &&
                                   File(profile.avatarPath!).existsSync()
                               ? FileImage(File(profile.avatarPath!))
@@ -86,7 +91,19 @@ class ProfileScreen extends StatelessWidget {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        if (currentUser != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            '@${currentUser.username} • ${currentUser.email}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 3),
                         Text(
                           profile.tagline,
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -224,8 +241,16 @@ class ProfileScreen extends StatelessWidget {
                   title: const Text('Notifikasi Pengingat'),
                   subtitle: const Text('Jadwalkan pengingat lokal untuk tugas'),
                   value: settings.notificationsEnabled,
-                  onChanged: (val) =>
-                      settingsProvider.setNotificationsEnabled(val),
+                  onChanged: (val) async {
+                    await settingsProvider.setNotificationsEnabled(val);
+                    if (context.mounted) {
+                      await context
+                          .read<TaskProvider>()
+                          .rescheduleRemindersForCurrentUser(
+                            notificationsAllowed: val,
+                          );
+                    }
+                  },
                 ),
                 const Divider(),
                 ListTile(
@@ -254,15 +279,51 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            'Tentang Aplikasi',
+            'Akun Lokal',
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 8),
           Card(
+            child: ListTile(
+              leading: const Icon(
+                Icons.logout_rounded,
+                color: AppColors.overdue,
+              ),
+              title: const Text(
+                'Keluar (Logout)',
+                style: TextStyle(
+                  color: AppColors.overdue,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: const Text(
+                'Akhiri sesi aktif tanpa menghapus data akun di perangkat',
+              ),
+              trailing: authProvider.isBusy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.chevron_right_rounded),
+              onTap: authProvider.isBusy
+                  ? null
+                  : () => _confirmAndLogout(context),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Tentang Aplikasi',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Card(
             child: Column(
-              children: const [
+              children: [
                 ListTile(
                   leading: Icon(Icons.apps_rounded),
                   title: Text(AppConstants.appName),
@@ -280,6 +341,43 @@ class ProfileScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _confirmAndLogout(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari Akun?'),
+        content: const Text(
+          'Sesi akun aktif akan diakhiri dan notifikasi sementara dihentikan. Seluruh jadwal, catatan, dan pengaturan Anda tetap tersimpan aman di perangkat ini.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.overdue,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    final authProvider = context.read<AuthProvider>();
+    await authProvider.logout();
+
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
     );
   }
 
