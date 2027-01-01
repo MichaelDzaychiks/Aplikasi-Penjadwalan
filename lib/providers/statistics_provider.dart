@@ -25,6 +25,7 @@ class StatisticsProvider extends ChangeNotifier {
   final TaskRepository _taskRepository = TaskRepository();
   final PomodoroRepository _pomodoroRepository = PomodoroRepository();
 
+  int? _currentUserId;
   bool _isLoading = false;
   int _totalTasks = 0;
   int _completedTasks = 0;
@@ -42,6 +43,7 @@ class StatisticsProvider extends ChangeNotifier {
   List<DailyStatPoint> _last7Days = [];
   List<PomodoroSessionModel> _recentPomodoroSessions = [];
 
+  int? get currentUserId => _currentUserId;
   bool get isLoading => _isLoading;
   int get totalTasks => _totalTasks;
   int get completedTasks => _completedTasks;
@@ -65,19 +67,47 @@ class StatisticsProvider extends ChangeNotifier {
     return (_completedTasks / _totalTasks) * 100;
   }
 
+  Future<void> loadForUser(int userId) async {
+    _currentUserId = userId;
+    await loadStatistics();
+  }
+
   Future<void> loadStatistics() async {
+    final userId = _currentUserId;
+    if (userId == null) return;
+
     _isLoading = true;
     notifyListeners();
 
-    final tasks = await _taskRepository.getAllTasks();
-    final logs = await _taskRepository.getCompletionLogs();
-    final sessions = await _pomodoroRepository.getAllSessions();
+    final tasks = await _taskRepository.getAllTasks(userId);
+    final logs = await _taskRepository.getAllCompletionLogs(userId);
+    final sessions = await _pomodoroRepository.getAllSessions(userId);
+
+    if (_currentUserId != userId) return;
 
     _computeTaskStats(tasks, logs);
     _computePomodoroStats(sessions);
     _computeLast7Days(logs, sessions);
 
     _isLoading = false;
+    notifyListeners();
+  }
+
+  void clearState() {
+    _currentUserId = null;
+    _isLoading = false;
+    _totalTasks = 0;
+    _completedTasks = 0;
+    _activeTasks = 0;
+    _overdueTasks = 0;
+    _completedToday = 0;
+    _completedThisWeek = 0;
+    _completedThisMonth = 0;
+    _totalPomodoroSessions = 0;
+    _totalFocusMinutes = 0;
+    _todayFocusMinutes = 0;
+    _last7Days = [];
+    _recentPomodoroSessions = [];
     notifyListeners();
   }
 
@@ -109,7 +139,9 @@ class StatisticsProvider extends ChangeNotifier {
   void _computePomodoroStats(List<PomodoroSessionModel> sessions) {
     final now = DateTime.now();
     final focusSessions = sessions
-        .where((s) => s.sessionType == AppConstants.sessionFocus && s.isCompleted)
+        .where(
+          (s) => s.sessionType == AppConstants.sessionFocus && s.isCompleted,
+        )
         .toList();
 
     _totalPomodoroSessions = focusSessions.length;

@@ -27,6 +27,7 @@ class TaskProvider extends ChangeNotifier {
   final TaskRepository _taskRepository = TaskRepository();
   final CategoryRepository _categoryRepository = CategoryRepository();
 
+  int? _currentUserId;
   List<TaskModel> _tasks = [];
   List<CategoryModel> _categories = [];
   bool _isLoading = false;
@@ -37,6 +38,7 @@ class TaskProvider extends ChangeNotifier {
   TaskStatusFilter _statusFilter = TaskStatusFilter.all;
   TaskSortOption _sortOption = TaskSortOption.dynamicPriority;
 
+  int? get currentUserId => _currentUserId;
   List<TaskModel> get allTasks => _tasks;
   List<CategoryModel> get categories => _categories;
   bool get isLoading => _isLoading;
@@ -123,39 +125,129 @@ class TaskProvider extends ChangeNotifier {
     return null;
   }
 
-  Future<void> loadAll() async {
+  Future<void> loadForUser(
+    int userId, {
+    bool notificationsAllowed = true,
+  }) async {
+    _currentUserId = userId;
+    _searchQuery = '';
+    _selectedPriorityFilter = null;
+    _selectedCategoryFilter = null;
+    _statusFilter = TaskStatusFilter.all;
+    _sortOption = TaskSortOption.dynamicPriority;
     _isLoading = true;
     notifyListeners();
-    _tasks = await _taskRepository.getAllTasks();
-    _categories = await _categoryRepository.getAll(type: 'task');
+
+    final loadedTasks = await _taskRepository.getAllTasks(userId);
+    final loadedCategories = await _categoryRepository.getTaskCategories(userId);
+
+    if (_currentUserId != userId) return;
+
+    _tasks = loadedTasks;
+    _categories = loadedCategories;
+    _isLoading = false;
+    notifyListeners();
+
+    await NotificationService.instance.rescheduleTaskRemindersForUser(
+      userId: userId,
+      tasks: _tasks,
+      notificationsEnabled: notificationsAllowed,
+    );
+  }
+
+  Future<void> loadAll() async {
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    _isLoading = true;
+    notifyListeners();
+
+    final loadedTasks = await _taskRepository.getAllTasks(userId);
+    final loadedCategories = await _categoryRepository.getTaskCategories(userId);
+
+    if (_currentUserId != userId) return;
+
+    _tasks = loadedTasks;
+    _categories = loadedCategories;
     _isLoading = false;
     notifyListeners();
   }
 
-  Future<void> addTask(TaskModel task, {bool notificationsAllowed = true}) async {
-    final id = await _taskRepository.insertTask(task);
-    final savedTask = task.copyWith(id: id);
+  Future<void> rescheduleRemindersForCurrentUser({
+    required bool notificationsAllowed,
+  }) async {
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    final reminderTasks =
+        await _taskRepository.getActiveTasksWithReminders(userId);
+    if (_currentUserId != userId) return;
+
+    await NotificationService.instance.rescheduleTaskRemindersForUser(
+      userId: userId,
+      tasks: reminderTasks,
+      notificationsEnabled: notificationsAllowed,
+    );
+  }
+
+  void clearState() {
+    _currentUserId = null;
+    _tasks = [];
+    _categories = [];
+    _searchQuery = '';
+    _selectedPriorityFilter = null;
+    _selectedCategoryFilter = null;
+    _statusFilter = TaskStatusFilter.all;
+    _sortOption = TaskSortOption.dynamicPriority;
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  Future<void> addTask(
+    TaskModel task, {
+    bool notificationsAllowed = true,
+  }) async {
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    final scopedTask = task.copyWith(userId: userId);
+    final id = await _taskRepository.insertTask(userId, scopedTask);
+    final savedTask = scopedTask.copyWith(id: id);
+
     if (notificationsAllowed && savedTask.reminderEnabled) {
       await NotificationService.instance.scheduleTaskReminder(savedTask);
     }
     await loadAll();
   }
 
-  Future<void> updateTask(TaskModel task, {bool notificationsAllowed = true}) async {
-    await _taskRepository.updateTask(task);
-    if (task.id != null) {
-      if (notificationsAllowed && task.reminderEnabled && !task.isCompleted) {
-        await NotificationService.instance.scheduleTaskReminder(task);
+  Future<void> updateTask(
+    TaskModel task, {
+    bool notificationsAllowed = true,
+  }) async {
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    final scopedTask = task.copyWith(userId: userId);
+    await _taskRepository.updateTask(userId, scopedTask);
+
+    if (scopedTask.id != null) {
+      if (notificationsAllowed &&
+          scopedTask.reminderEnabled &&
+          !scopedTask.isCompleted) {
+        await NotificationService.instance.scheduleTaskReminder(scopedTask);
       } else {
-        await NotificationService.instance.cancelTaskReminder(task.id!);
+        await NotificationService.instance.cancelTaskReminder(scopedTask.id!);
       }
     }
     await loadAll();
   }
 
   Future<void> deleteTask(int id) async {
+    final userId = _currentUserId;
+    if (userId == null) return;
+
     await NotificationService.instance.cancelTaskReminder(id);
-    await _taskRepository.deleteTask(id);
+    await _taskRepository.deleteTask(userId, id);
     await loadAll();
   }
 
@@ -163,15 +255,17 @@ class TaskProvider extends ChangeNotifier {
     TaskModel task, {
     bool notificationsAllowed = true,
   }) async {
-    if (task.id == null) return;
+    final userId = _currentUserId;
+    if (userId == null || task.id == null) return;
     final now = DateTime.now();
 
     if (!task.isCompleted) {
-      final wasOnTime =
-          task.deadline == null || !now.isAfter(task.deadline!);
+      final wasOnTime = task.deadline == null || !now.isAfter(task.deadline!);
 
       await _taskRepository.insertCompletionLog(
+        userId,
         TaskCompletionLogModel(
+          userId: userId,
           taskId: task.id,
           taskTitleSnapshot: task.title,
           completedAt: now,
@@ -180,9 +274,12 @@ class TaskProvider extends ChangeNotifier {
       );
 
       if (task.isRecurring) {
-        final nextOccurrence = RecurrenceService.generateNextOccurrence(task);
+        final nextOccurrence =
+            RecurrenceService.generateNextOccurrence(task)?.copyWith(
+          userId: userId,
+        );
         if (nextOccurrence != null) {
-          await _taskRepository.updateTask(nextOccurrence);
+          await _taskRepository.updateTask(userId, nextOccurrence);
           if (notificationsAllowed && nextOccurrence.reminderEnabled) {
             await NotificationService.instance
                 .scheduleTaskReminder(nextOccurrence);
@@ -192,20 +289,23 @@ class TaskProvider extends ChangeNotifier {
         }
       } else {
         final completed = task.copyWith(
+          userId: userId,
           isCompleted: true,
           completedAt: now,
           updatedAt: now,
         );
-        await _taskRepository.updateTask(completed);
+        await _taskRepository.updateTask(userId, completed);
         await NotificationService.instance.cancelTaskReminder(task.id!);
       }
     } else {
       final reverted = task.copyWith(
+        userId: userId,
         isCompleted: false,
         clearCompletedAt: true,
         updatedAt: now,
       );
-      await _taskRepository.updateTask(reverted);
+      await _taskRepository.updateTask(userId, reverted);
+      await _taskRepository.deleteLatestCompletionLogForTask(userId, task.id!);
       if (notificationsAllowed && reverted.reminderEnabled) {
         await NotificationService.instance.scheduleTaskReminder(reverted);
       }

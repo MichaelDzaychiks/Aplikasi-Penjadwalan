@@ -14,6 +14,7 @@ class NoteProvider extends ChangeNotifier {
   final NoteRepository _noteRepository = NoteRepository();
   final CategoryRepository _categoryRepository = CategoryRepository();
 
+  int? _currentUserId;
   List<NoteModel> _notes = [];
   List<CategoryModel> _categories = [];
   bool _isLoading = false;
@@ -22,6 +23,7 @@ class NoteProvider extends ChangeNotifier {
   int? _selectedCategoryId;
   NoteSortOption _sortOption = NoteSortOption.updatedDesc;
 
+  int? get currentUserId => _currentUserId;
   List<NoteModel> get allNotes => _notes;
   List<CategoryModel> get categories => _categories;
   bool get isLoading => _isLoading;
@@ -70,36 +72,83 @@ class NoteProvider extends ChangeNotifier {
     return null;
   }
 
-  Future<void> loadAll() async {
+  Future<void> loadForUser(int userId) async {
+    _currentUserId = userId;
+    _searchQuery = '';
+    _selectedCategoryId = null;
+    _sortOption = NoteSortOption.updatedDesc;
     _isLoading = true;
     notifyListeners();
-    _notes = await _noteRepository.getAllNotes();
-    _categories = await _categoryRepository.getAll(type: 'note');
+
+    final loadedNotes = await _noteRepository.getAllNotes(userId);
+    final loadedCategories = await _categoryRepository.getNoteCategories(userId);
+
+    if (_currentUserId != userId) return;
+
+    _notes = loadedNotes;
+    _categories = loadedCategories;
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  Future<void> loadAll() async {
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    _isLoading = true;
+    notifyListeners();
+
+    final loadedNotes = await _noteRepository.getAllNotes(userId);
+    final loadedCategories = await _categoryRepository.getNoteCategories(userId);
+
+    if (_currentUserId != userId) return;
+
+    _notes = loadedNotes;
+    _categories = loadedCategories;
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  void clearState() {
+    _currentUserId = null;
+    _notes = [];
+    _categories = [];
+    _searchQuery = '';
+    _selectedCategoryId = null;
+    _sortOption = NoteSortOption.updatedDesc;
     _isLoading = false;
     notifyListeners();
   }
 
   Future<void> addNote(NoteModel note) async {
-    await _noteRepository.insertNote(note);
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    await _noteRepository.insertNote(userId, note.copyWith(userId: userId));
     await loadAll();
   }
 
   Future<void> updateNote(NoteModel note) async {
-    await _noteRepository.updateNote(note);
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    await _noteRepository.updateNote(userId, note.copyWith(userId: userId));
     await loadAll();
   }
 
   Future<void> deleteNote(int id) async {
-    await _noteRepository.deleteNote(id);
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    await _noteRepository.deleteNote(userId, id);
     await loadAll();
   }
 
   Future<void> togglePin(NoteModel note) async {
-    final updated = note.copyWith(
-      isPinned: !note.isPinned,
-      updatedAt: DateTime.now(),
-    );
-    await _noteRepository.updateNote(updated);
+    final userId = _currentUserId;
+    if (userId == null || note.id == null) return;
+
+    await _noteRepository.updatePinStatus(userId, note.id!, !note.isPinned);
     await loadAll();
   }
 

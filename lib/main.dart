@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'app.dart';
 import 'database/database_helper.dart';
+import 'providers/auth_provider.dart';
 import 'providers/note_provider.dart';
 import 'providers/pomodoro_provider.dart';
 import 'providers/settings_provider.dart';
@@ -15,29 +16,30 @@ Future<void> main() async {
   await NotificationService.instance.initialize();
 
   final settingsProvider = SettingsProvider();
-  await settingsProvider.loadAll();
-
   final taskProvider = TaskProvider();
-  await taskProvider.loadAll();
-
   final noteProvider = NoteProvider();
-  await noteProvider.loadAll();
-
   final pomodoroProvider = PomodoroProvider();
-  pomodoroProvider.syncFromSettings(settingsProvider.settings);
-  await pomodoroProvider.loadTodaySessions();
-
   final statisticsProvider = StatisticsProvider();
-  await statisticsProvider.loadStatistics();
+
+  final authProvider = AuthProvider(
+    settingsProvider: settingsProvider,
+    taskProvider: taskProvider,
+    noteProvider: noteProvider,
+    pomodoroProvider: pomodoroProvider,
+    statisticsProvider: statisticsProvider,
+  );
 
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
         ChangeNotifierProvider<SettingsProvider>.value(value: settingsProvider),
         ChangeNotifierProvider<TaskProvider>.value(value: taskProvider),
         ChangeNotifierProvider<NoteProvider>.value(value: noteProvider),
         ChangeNotifierProvider<PomodoroProvider>.value(value: pomodoroProvider),
-        ChangeNotifierProvider<StatisticsProvider>.value(value: statisticsProvider),
+        ChangeNotifierProvider<StatisticsProvider>.value(
+          value: statisticsProvider,
+        ),
       ],
       child: const PriorixApp(),
     ),

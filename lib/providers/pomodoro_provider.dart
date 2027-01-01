@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/constants/app_constants.dart';
-import '../core/utils/date_formatter.dart';
 import '../models/app_settings_model.dart';
 import '../models/pomodoro_session_model.dart';
 import '../models/task_model.dart';
@@ -11,6 +10,7 @@ import '../services/notification_service.dart';
 class PomodoroProvider extends ChangeNotifier {
   final PomodoroRepository _repository = PomodoroRepository();
 
+  int? _currentUserId;
   int _focusMinutes = AppConstants.defaultFocusMinutes;
   int _shortBreakMinutes = AppConstants.defaultShortBreakMinutes;
   int _longBreakMinutes = AppConstants.defaultLongBreakMinutes;
@@ -29,6 +29,7 @@ class PomodoroProvider extends ChangeNotifier {
   TaskModel? _activeTask;
   List<PomodoroSessionModel> _todaySessions = [];
 
+  int? get currentUserId => _currentUserId;
   int get focusMinutes => _focusMinutes;
   int get shortBreakMinutes => _shortBreakMinutes;
   int get longBreakMinutes => _longBreakMinutes;
@@ -61,6 +62,48 @@ class PomodoroProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> loadForUser(
+    int userId, {
+    required AppSettingsModel settings,
+  }) async {
+    _stopTicker();
+    _currentUserId = userId;
+    _isRunning = false;
+    _targetEndTime = null;
+    _activeTask = null;
+    _completedFocusCount = 0;
+    _currentSessionType = AppConstants.sessionFocus;
+
+    _focusMinutes = settings.focusMinutes;
+    _shortBreakMinutes = settings.shortBreakMinutes;
+    _longBreakMinutes = settings.longBreakMinutes;
+    _sessionsBeforeLongBreak = settings.sessionsBeforeLongBreak;
+    _totalSeconds = _focusMinutes * 60;
+    _remainingSeconds = _totalSeconds;
+
+    await loadTodaySessions();
+  }
+
+  void clearState() {
+    _stopTicker();
+    _currentUserId = null;
+    _isRunning = false;
+    _targetEndTime = null;
+    _activeTask = null;
+    _completedFocusCount = 0;
+    _todayCompletedFocusCount = 0;
+    _todayFocusMinutes = 0;
+    _todaySessions = [];
+    _currentSessionType = AppConstants.sessionFocus;
+    _focusMinutes = AppConstants.defaultFocusMinutes;
+    _shortBreakMinutes = AppConstants.defaultShortBreakMinutes;
+    _longBreakMinutes = AppConstants.defaultLongBreakMinutes;
+    _sessionsBeforeLongBreak = AppConstants.defaultSessionsBeforeLongBreak;
+    _totalSeconds = _focusMinutes * 60;
+    _remainingSeconds = _totalSeconds;
+    notifyListeners();
+  }
+
   void syncFromSettings(AppSettingsModel settings) {
     _focusMinutes = settings.focusMinutes;
     _shortBreakMinutes = settings.shortBreakMinutes;
@@ -75,12 +118,18 @@ class PomodoroProvider extends ChangeNotifier {
   }
 
   Future<void> loadTodaySessions() async {
-    final now = DateTime.now();
-    final start = DateFormatter.dateOnly(now);
-    final end = start.add(const Duration(days: 1)).subtract(const Duration(seconds: 1));
-    _todaySessions = await _repository.getSessionsBetween(start, end);
+    final userId = _currentUserId;
+    if (userId == null) return;
+
+    final sessions =
+        await _repository.getSessionsForDate(userId, DateTime.now());
+    if (_currentUserId != userId) return;
+
+    _todaySessions = sessions;
     final focusList = _todaySessions
-        .where((s) => s.sessionType == AppConstants.sessionFocus && s.isCompleted)
+        .where(
+          (s) => s.sessionType == AppConstants.sessionFocus && s.isCompleted,
+        )
         .toList();
     _todayCompletedFocusCount = focusList.length;
     _todayFocusMinutes =
@@ -89,13 +138,20 @@ class PomodoroProvider extends ChangeNotifier {
   }
 
   void selectTask(TaskModel? task) {
+    if (task != null &&
+        _currentUserId != null &&
+        task.userId != null &&
+        task.userId != _currentUserId) {
+      return;
+    }
     _activeTask = task;
     notifyListeners();
   }
 
   void switchSessionType(String type) {
     _stopTicker();
-    NotificationService.instance.cancelPomodoroNotification();
+    NotificationService.instance
+        .cancelPomodoroNotification(userId: _currentUserId);
     _isRunning = false;
     _targetEndTime = null;
     _currentSessionType = type;
@@ -105,7 +161,9 @@ class PomodoroProvider extends ChangeNotifier {
   }
 
   Future<void> start({bool notificationsAllowed = true}) async {
-    if (_isRunning) return;
+    final userId = _currentUserId;
+    if (userId == null || _isRunning) return;
+
     if (_remainingSeconds <= 0) {
       _totalSeconds = _durationForType(_currentSessionType) * 60;
       _remainingSeconds = _totalSeconds;
@@ -123,6 +181,7 @@ class PomodoroProvider extends ChangeNotifier {
           : 'Ayo kembali fokus menyelesaikan tugas prioritas Anda.';
 
       await NotificationService.instance.schedulePomodoroEnd(
+        userId: userId,
         endTime: _targetEndTime!,
         title: title,
         body: body,
@@ -139,7 +198,8 @@ class PomodoroProvider extends ChangeNotifier {
     _stopTicker();
     _isRunning = false;
     _targetEndTime = null;
-    await NotificationService.instance.cancelPomodoroNotification();
+    await NotificationService.instance
+        .cancelPomodoroNotification(userId: _currentUserId);
     notifyListeners();
   }
 
@@ -149,12 +209,13 @@ class PomodoroProvider extends ChangeNotifier {
     _targetEndTime = null;
     _totalSeconds = _durationForType(_currentSessionType) * 60;
     _remainingSeconds = _totalSeconds;
-    await NotificationService.instance.cancelPomodoroNotification();
+    await NotificationService.instance
+        .cancelPomodoroNotification(userId: _currentUserId);
     notifyListeners();
   }
 
   Future<void> syncWithWallClock() async {
-    if (!_isRunning || _targetEndTime == null) return;
+    if (!_isRunning || _targetEndTime == null || _currentUserId == null) return;
     _recalculateRemaining();
     if (_remainingSeconds <= 0) {
       await _completeCurrentSession();
@@ -182,16 +243,21 @@ class PomodoroProvider extends ChangeNotifier {
   }
 
   Future<void> _completeCurrentSession() async {
+    final userId = _currentUserId;
     _stopTicker();
     _isRunning = false;
     _targetEndTime = null;
     _remainingSeconds = 0;
 
+    if (userId == null) return;
+
     final finishedType = _currentSessionType;
     final duration = _durationForType(finishedType);
 
     await _repository.insertSession(
+      userId,
       PomodoroSessionModel(
+        userId: userId,
         taskId: _activeTask?.id,
         sessionType: finishedType,
         durationMinutes: duration,
@@ -199,6 +265,8 @@ class PomodoroProvider extends ChangeNotifier {
         isCompleted: true,
       ),
     );
+
+    if (_currentUserId != userId) return;
 
     if (finishedType == AppConstants.sessionFocus) {
       _completedFocusCount++;
